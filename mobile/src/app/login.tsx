@@ -174,9 +174,7 @@ export default function LoginScreen() {
                   secureVisible={!obscureConfirm}
                   error={fieldErrors.confirm}
                 />
-              ) : (
-                <Text style={styles.forgotPassword}>Esqueceu a senha?</Text>
-              )}
+              ) : null}
 
               {error ? (
                 <View style={styles.errorBanner}>
@@ -391,14 +389,6 @@ const useStyles = makeStyles((colors) => ({
   fieldInput: { flex: 1, paddingVertical: 16, color: LOGIN_TEXT, fontSize: 15 },
   fieldError: { marginTop: 8, color: colors.loss, fontSize: 12 },
 
-  forgotPassword: {
-    alignSelf: 'flex-end',
-    marginTop: -8,
-    marginBottom: 8,
-    color: LOGIN_BLUE,
-    fontSize: 12,
-    fontWeight: '500',
-  },
 
   errorBanner: {
     flexDirection: 'row',
