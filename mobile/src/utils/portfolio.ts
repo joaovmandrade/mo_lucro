@@ -59,6 +59,28 @@ export function totalInvested(portfolio: Record<string, PortfolioPosition>): num
   return Object.values(portfolio).reduce((sum, p) => sum + p.totalInvested, 0);
 }
 
+/** Renda fixa e "outros" não têm cotação de mercado (RF-015). */
+export function hasMarketQuote(category: PortfolioPosition['category']): boolean {
+  return category !== 'fixed_income' && category !== 'others';
+}
+
+/**
+ * Patrimônio total a valor de mercado: quantidade × cotação atual de cada
+ * posição. Sem cotação (renda fixa, "outros" ou falha da API), usa o valor
+ * investido, que equivale a quantidade × preço médio (RF-015).
+ *
+ * `prices` é indexado pelo código do ativo e só deve conter cotações válidas.
+ */
+export function marketValue(
+  portfolio: Record<string, PortfolioPosition>,
+  prices: Record<string, number>,
+): number {
+  return Object.values(portfolio).reduce((sum, position) => {
+    const price = prices[position.asset];
+    return sum + (price !== undefined ? price * position.quantity : position.totalInvested);
+  }, 0);
+}
+
 /** Distribuição por categoria, em percentual do total investido. */
 export function categoryDistribution(
   portfolio: Record<string, PortfolioPosition>,

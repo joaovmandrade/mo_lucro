@@ -4,9 +4,11 @@ import {
   accumulatePercent,
   compoundFutureValue,
   monthlyRateFromAnnual,
+  monthVariation,
   patrimonyHistory,
   percentOfBenchmark,
 } from '@/utils/finance';
+import { calculatePortfolio, marketValue } from '@/utils/portfolio';
 
 function op(partial: Partial<Operation> & Pick<Operation, 'type' | 'date'>): Operation {
   return {
@@ -116,5 +118,42 @@ describe('evolução do patrimônio (RF-005)', () => {
       now,
     );
     expect(history.map((p) => p.value)).toEqual([0, 0]);
+  });
+});
+
+describe('patrimônio total do dashboard (Protótipo 2, RF-015)', () => {
+  const ops = [
+    op({ type: 'buy', date: new Date(2026, 8, 1), asset: 'PETR4', quantity: 10, price: 30, total: 300 }),
+    op({ type: 'buy', date: new Date(2026, 8, 1), asset: 'CDB', category: 'fixed_income', quantity: 1, price: 1000, total: 1000 }),
+  ];
+
+  it('usa a cotação atual nas posições com preço de mercado', () => {
+    expect(marketValue(calculatePortfolio(ops), { PETR4: 35 })).toBeCloseTo(350 + 1000);
+  });
+
+  it('usa o valor investido quando não há cotação', () => {
+    expect(marketValue(calculatePortfolio(ops), {})).toBeCloseTo(300 + 1000);
+  });
+});
+
+describe('variação do mês (Protótipo 2)', () => {
+  const now = new Date(2026, 10, 15); // 15/11/2026
+
+  it('compara o patrimônio de hoje com o do fim do mês anterior', () => {
+    const variation = monthVariation(
+      [
+        op({ type: 'buy', date: new Date(2026, 9, 10), total: 1000 }), // out
+        op({ type: 'buy', date: new Date(2026, 10, 5), asset: 'VALE3', total: 500, quantity: 5 }), // nov
+      ],
+      now,
+    );
+    expect(variation.value).toBeCloseTo(500);
+    expect(variation.percent).toBeCloseTo(50);
+  });
+
+  it('não calcula percentual quando o mês anterior estava zerado', () => {
+    const variation = monthVariation([op({ type: 'buy', date: new Date(2026, 10, 5), total: 800 })], now);
+    expect(variation.value).toBeCloseTo(800);
+    expect(variation.percent).toBeNull();
   });
 });

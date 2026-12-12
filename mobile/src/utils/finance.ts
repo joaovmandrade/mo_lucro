@@ -80,3 +80,19 @@ export function patrimonyHistory(
 
   return points;
 }
+
+/**
+ * Variação do patrimônio no mês corrente: diferença entre o patrimônio de
+ * hoje e o do fim do mês anterior, pela mesma série do gráfico de evolução
+ * (custo de aquisição). Reflete compras e vendas feitas no mês; a valorização
+ * de mercado não entra, porque não há cotações históricas para o mês anterior.
+ */
+export function monthVariation(
+  operations: Operation[],
+  now = new Date(),
+): { value: number; percent: number | null } {
+  const [previous, current] = patrimonyHistory(operations, 2, now);
+  const value = current.value - previous.value;
+  const percent = previous.value > 0 ? (value / previous.value) * 100 : null;
+  return { value, percent };
+}

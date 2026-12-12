@@ -8,13 +8,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AssetCard } from '@/components/AssetCard';
 import { PatrimonioLineChart } from '@/components/PatrimonioLineChart';
 import type { Operation } from '@/models';
-import { operationService, profileService, transactionService } from '@/services';
+import { marketDataService, operationService, profileService } from '@/services';
 import type { InvestorProfile } from '@/services/profileService';
 import { alpha, makeStyles, radius, shadows } from '@/theme';
 import { motion } from '@/theme/motion';
-import { patrimonyHistory, type PatrimonyPoint } from '@/utils/finance';
-import { currency } from '@/utils/formatters';
-import { calculatePortfolio, totalInvested } from '@/utils/portfolio';
+import { monthVariation, patrimonyHistory, type PatrimonyPoint } from '@/utils/finance';
+import { currency, percent } from '@/utils/formatters';
+import { calculatePortfolio, hasMarketQuote, marketValue, totalInvested } from '@/utils/portfolio';
 import { useTheme } from '@/contexts/ThemeContext';
 
 /** Porte de lib/pages/home_page.dart (DashboardPage). */
@@ -24,7 +24,7 @@ export default function DashboardScreen() {
   const router = useRouter();
 
   const [operations, setOperations] = useState<Operation[]>([]);
-  const [monthSummary, setMonthSummary] = useState({ income: 0, expense: 0 });
+  const [prices, setPrices] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -34,14 +34,9 @@ export default function DashboardScreen() {
     setLoading(true);
     setError(null);
     try {
-      const now = new Date();
       const ops = await operationService.getOperations();
-      const summary = await transactionService.getMonthSummary(
-        now.getFullYear(),
-        now.getMonth() + 1,
-      );
       setOperations(ops);
-      setMonthSummary(summary);
+      setPrices(await fetchPrices(ops));
       profileService.getProfile().then(setProfile).catch(() => setProfile(null));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -67,9 +62,10 @@ export default function DashboardScreen() {
   const portfolio = calculatePortfolio(operations);
   const positions = Object.values(portfolio);
   const invested = totalInvested(portfolio);
-  const { income, expense } = monthSummary;
-  const available = income - expense;
-  const total = invested + available;
+  // Patrimônio total: só investimentos, a valor de mercado (Protótipo 2, RF-015).
+  // Receitas e despesas da aba Transações não entram.
+  const total = marketValue(portfolio, prices);
+  const variation = monthVariation(operations);
 
   return (
     <ScrollView
@@ -88,7 +84,7 @@ export default function DashboardScreen() {
       <BlueHeader
         total={total}
         invested={invested}
-        monthBalance={available}
+        variation={variation}
         assetCount={positions.length}
         operationCount={operations.length}
         isLoading={loading}
@@ -134,13 +130,34 @@ export default function DashboardScreen() {
   );
 }
 
+/**
+ * Cotações atuais das posições com preço de mercado, indexadas pelo ativo.
+ * Cotações que falharem ficam de fora, e o patrimônio usa o preço médio.
+ */
+async function fetchPrices(operations: Operation[]): Promise<Record<string, number>> {
+  const tickers: Record<string, string> = {};
+  for (const position of Object.values(calculatePortfolio(operations))) {
+    if (hasMarketQuote(position.category)) tickers[position.asset] = position.category;
+  }
+
+  const quotes = await marketDataService.getQuotes(tickers);
+  const prices: Record<string, number> = {};
+  for (const asset of Object.keys(tickers)) {
+    const quote = quotes[asset.toUpperCase()];
+    if (quote?.success) prices[asset] = quote.price;
+  }
+  return prices;
+}
+
+type Variation = { value: number; percent: number | null };
+
 // ─────────────────────────────────────────────────────────────
 // Header azul
 // ─────────────────────────────────────────────────────────────
 function BlueHeader({
   total,
   invested,
-  monthBalance,
+  variation,
   assetCount,
   operationCount,
   isLoading,
@@ -148,7 +165,7 @@ function BlueHeader({
 }: {
   total: number;
   invested: number;
-  monthBalance: number;
+  variation: Variation;
   assetCount: number;
   operationCount: number;
   isLoading: boolean;
@@ -193,7 +210,7 @@ function BlueHeader({
           <PatrimonioBody
             total={total}
             invested={invested}
-            monthBalance={monthBalance}
+            variation={variation}
           />
         )}
       </View>
@@ -226,12 +243,12 @@ function HeaderIconButton({
 function PatrimonioBody({
   total,
   invested,
-  monthBalance,
+  variation,
 }: {
   total: number;
   invested: number;
-  /** Receitas menos despesas do mês corrente (aba Transações). */
-  monthBalance: number;
+  /** Variação do patrimônio investido no mês corrente (ver monthVariation). */
+  variation: Variation;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -250,14 +267,18 @@ function PatrimonioBody({
         </View>
 
         <View style={styles.balanceColumn}>
-          <Text style={styles.investedLabel}>Saldo do mês</Text>
+          <Text style={styles.investedLabel}>Variação do mês</Text>
           <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
             style={[
               styles.investedValue,
-              { color: monthBalance < 0 ? '#FCA5A5' : colors.textOnBlueReturn },
+              { color: variation.value < 0 ? '#FCA5A5' : colors.textOnBlueReturn },
             ]}
           >
-            {currency(monthBalance)}
+            {variation.value > 0 ? '+' : ''}
+            {currency(variation.value)}
+            {variation.percent !== null ? ` (${percent(variation.percent)})` : ''}
           </Text>
         </View>
       </View>
@@ -535,7 +556,7 @@ const useStyles = makeStyles((colors) => ({
     fontSize: 32,
     fontWeight: '600',
   },
-  balanceColumn: { alignItems: 'flex-end' },
+  balanceColumn: { flexShrink: 1, marginLeft: 16, alignItems: 'flex-end' },
   patrimonioRow: {
     flexDirection: 'row',
     alignItems: 'center',
