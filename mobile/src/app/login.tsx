@@ -202,20 +202,6 @@ export default function LoginScreen() {
               </Pressable>
             </View>
 
-            <View style={styles.dividerRow}>
-              <View style={styles.divider} />
-              <Text style={styles.dividerText}>ou</Text>
-              <View style={styles.divider} />
-            </View>
-
-            {/* Em breve — desabilitado, como no Flutter. */}
-            <View style={styles.googleButton}>
-              <View style={styles.googleIcon}>
-                <Text style={styles.googleIconText}>G</Text>
-              </View>
-              <Text style={styles.googleLabel}>Continuar com Google</Text>
-            </View>
-
             <Pressable onPress={toggleMode} style={styles.toggle}>
               <Text style={styles.toggleText}>
                 {isSignUp ? 'Já tem uma conta? ' : 'Não tem uma conta? '}
@@ -415,33 +401,6 @@ const useStyles = makeStyles((colors) => ({
   },
   submitButtonDimmed: { opacity: 0.8 },
   submitLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
-
-  dividerRow: { flexDirection: 'row', alignItems: 'center', marginTop: 20 },
-  divider: { flex: 1, height: 1, backgroundColor: LOGIN_BORDER },
-  dividerText: { marginHorizontal: 12, color: LOGIN_MUTED, fontSize: 12 },
-
-  googleButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 52,
-    marginTop: 16,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: LOGIN_BORDER,
-    opacity: 0.6,
-  },
-  googleIcon: {
-    width: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: LOGIN_BORDER,
-    borderRadius: 10,
-  },
-  googleIconText: { color: LOGIN_DIM, fontSize: 11, fontWeight: '500' },
-  googleLabel: { color: LOGIN_DIM, fontSize: 14 },
 
   toggle: { marginTop: 28, alignItems: 'center' },
   toggleText: { color: LOGIN_MUTED, fontSize: 13, textAlign: 'center' },
