@@ -87,8 +87,9 @@ donut reproduz `centerSpaceRadius: 60`, fatias de 46 (54 ao toque) e
 Encontradas ao popular dados de teste. Nenhuma quebra o app, porque o porte
 herdou o tratamento defensivo do Flutter, mas valem correção:
 
-- **`goals` não tem a coluna `deadline`**, embora o schema a declare. O card de
-  meta simplesmente não mostra prazo.
+- **`goals` não tem a coluna `deadline`**, embora o schema a declare. Desde que o
+  prazo passou a ser obrigatório (RNE-007), criar meta falha até aplicar
+  `supabase/migrations/20261214_goals_deadline.sql` no SQL Editor.
 - **O check de `operations.category` não aceita `'fiis'`**, embora o schema o
   inclua. O seletor de categoria nunca oferece FIIs, então não aparece na
   prática — FIIs entram como `'others'`.

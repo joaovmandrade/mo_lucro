@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DateField } from '@/components/DateField';
 import { FieldLabel, PrimaryButton, ScreenHeader } from '@/components/form';
@@ -39,6 +40,20 @@ const CATEGORIES: { key: AssetCategory; label: string }[] = [
 
 export default function AddOperationScreen() {
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  // O seletor de data do iOS abre dentro do formulário e empurra o botão de
+  // salvar para baixo. Ao abrir, marca o pedido; a rolagem até o fim acontece
+  // quando o conteúdo cresce, já com o seletor medido (um timeout chegava cedo).
+  const scrollToEndOnResize = useRef(false);
+  const revealPicker = () => {
+    scrollToEndOnResize.current = true;
+  };
+  const onContentSizeChange = () => {
+    if (!scrollToEndOnResize.current) return;
+    scrollToEndOnResize.current = false;
+    scrollRef.current?.scrollToEnd({ animated: true });
+  };
   const { colors } = useTheme();
   const router = useRouter();
   const { message, show } = useSnackbar();
@@ -240,7 +255,12 @@ export default function AddOperationScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollRef}
+          onContentSizeChange={onContentSizeChange}
+          contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
+          keyboardShouldPersistTaps="handled"
+        >
           <FieldLabel>Tipo de operação</FieldLabel>
           <View style={styles.typeRow}>
             <TypeButton
@@ -373,7 +393,7 @@ export default function AddOperationScreen() {
 
           <FieldLabel>Data</FieldLabel>
           <View style={styles.spaced}>
-            <DateField value={date} onChange={setDate} />
+            <DateField value={date} onChange={setDate} onOpen={revealPicker} />
           </View>
 
           {total > 0 ? (

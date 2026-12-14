@@ -1,18 +1,35 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DateField } from '@/components/DateField';
 import { FieldLabel, Input, PrimaryButton, ScreenHeader } from '@/components/form';
 import { Snackbar, useSnackbar } from '@/components/Snackbar';
 import { goalService } from '@/services';
 import { alpha, makeStyles, radius } from '@/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { goBack } from '@/lib/navigation';
+import { firstValidDeadline, isFutureDeadline } from '@/models';
 
 /** Porte de lib/pages/add_goal_page.dart. */
 export default function AddGoalScreen() {
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  // O seletor de data do iOS abre dentro do formulário e empurra o botão de
+  // salvar para baixo. Ao abrir, marca o pedido; a rolagem até o fim acontece
+  // quando o conteúdo cresce, já com o seletor medido (um timeout chegava cedo).
+  const scrollToEndOnResize = useRef(false);
+  const revealPicker = () => {
+    scrollToEndOnResize.current = true;
+  };
+  const onContentSizeChange = () => {
+    if (!scrollToEndOnResize.current) return;
+    scrollToEndOnResize.current = false;
+    scrollRef.current?.scrollToEnd({ animated: true });
+  };
   const { colors } = useTheme();
   const router = useRouter();
   const { message, show } = useSnackbar();
@@ -20,6 +37,7 @@ export default function AddGoalScreen() {
   const [title, setTitle] = useState('');
   const [target, setTarget] = useState('');
   const [current, setCurrent] = useState('');
+  const [deadline, setDeadline] = useState<Date | null>(null);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(false);
 
@@ -40,12 +58,16 @@ export default function AddGoalScreen() {
       if (!Number.isFinite(parsed)) next.current = 'Valor inválido';
     }
 
+    // RNE-007: prazo obrigatório e posterior à data atual.
+    if (!deadline) next.deadline = 'Informe o prazo da meta';
+    else if (!isFutureDeadline(deadline)) next.deadline = 'O prazo deve ser uma data futura';
+
     setErrors(next);
     return Object.values(next).every((value) => !value);
   }
 
   async function save() {
-    if (!validate()) return;
+    if (!validate() || !deadline) return;
 
     const targetValue = Number.parseFloat(target.trim().replace(',', '.'));
     const currentRaw = current.trim().replace(',', '.');
@@ -62,6 +84,7 @@ export default function AddGoalScreen() {
         title: title.trim(),
         targetValue,
         currentValue: Number.isFinite(currentValue) ? currentValue : 0,
+        deadline,
       });
       show('Meta criada');
       goBack(router, '/goals');
@@ -80,7 +103,12 @@ export default function AddGoalScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollRef}
+          onContentSizeChange={onContentSizeChange}
+          contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.iconWrapper}>
             <View style={styles.icon}>
               <MaterialIcons name="flag" size={36} color={colors.warning} />
@@ -121,6 +149,22 @@ export default function AddGoalScreen() {
               keyboardType="decimal-pad"
               prefix="R$ "
               error={errors.current}
+            />
+          </View>
+
+          <FieldLabel>Prazo</FieldLabel>
+          <View style={styles.field}>
+            <DateField
+              value={deadline}
+              onChange={(date) => {
+                setDeadline(date);
+                setErrors((prev) => ({ ...prev, deadline: null }));
+              }}
+              minimumDate={firstValidDeadline()}
+              maximumDate={new Date(2100, 0, 1)}
+              placeholder="Selecione a data-limite"
+              onOpen={revealPicker}
+              error={errors.deadline}
             />
           </View>
 

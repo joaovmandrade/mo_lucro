@@ -1,4 +1,4 @@
-import { goalFromRow, type Goal } from '@/models';
+import { goalFromRow, isFutureDeadline, startOfDay, type Goal } from '@/models';
 import { requireUserId, supabase } from '@/lib/supabase';
 
 /** Porte de lib/services/goal_service.dart. */
@@ -20,8 +20,13 @@ export async function addGoal(params: {
   title: string;
   targetValue: number;
   currentValue?: number;
-  deadline?: Date | null;
+  /** Obrigatório e futuro (RNE-007). */
+  deadline: Date;
 }): Promise<void> {
+  // A tela já valida; repetido aqui para a regra valer em qualquer chamada.
+  if (!(params.targetValue > 0)) throw new Error('O valor-alvo deve ser maior que zero');
+  if (!isFutureDeadline(params.deadline)) throw new Error('O prazo deve ser uma data futura');
+
   const userId = await requireUserId();
 
   const payload: Record<string, any> = {
@@ -29,10 +34,8 @@ export async function addGoal(params: {
     name: params.title,
     target: params.targetValue,
     current: params.currentValue ?? 0,
+    deadline: startOfDay(params.deadline).toISOString(),
   };
-  if (params.deadline) {
-    payload.deadline = params.deadline.toISOString();
-  }
 
   const { error } = await supabase.from('goals').insert(payload);
   if (error) throw error;

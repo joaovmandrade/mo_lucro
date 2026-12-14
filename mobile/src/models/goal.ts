@@ -24,6 +24,22 @@ export function isGoalCompleted(goal: Goal): boolean {
   return goal.currentValue >= goal.targetValue;
 }
 
+/** Meia-noite (horário local) do dia de `date`. */
+export function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** Primeiro dia aceito como prazo de meta: amanhã. */
+export function firstValidDeadline(now = new Date()): Date {
+  const today = startOfDay(now);
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+}
+
+/** RNE-007: o prazo da meta deve ser posterior à data atual (de amanhã em diante). */
+export function isFutureDeadline(deadline: Date, now = new Date()): boolean {
+  return startOfDay(deadline).getTime() >= firstValidDeadline(now).getTime();
+}
+
 export function goalRemaining(goal: Goal): number {
   return Math.max(goal.targetValue - goal.currentValue, 0);
 }

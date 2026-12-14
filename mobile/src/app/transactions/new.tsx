@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DateField } from '@/components/DateField';
 import { FieldLabel, Input, ScreenHeader } from '@/components/form';
@@ -47,6 +48,20 @@ const INCOME_CATEGORIES: CategoryDef[] = [
 
 export default function AddTransactionScreen() {
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  // O seletor de data do iOS abre dentro do formulário e empurra o botão de
+  // salvar para baixo. Ao abrir, marca o pedido; a rolagem até o fim acontece
+  // quando o conteúdo cresce, já com o seletor medido (um timeout chegava cedo).
+  const scrollToEndOnResize = useRef(false);
+  const revealPicker = () => {
+    scrollToEndOnResize.current = true;
+  };
+  const onContentSizeChange = () => {
+    if (!scrollToEndOnResize.current) return;
+    scrollToEndOnResize.current = false;
+    scrollRef.current?.scrollToEnd({ animated: true });
+  };
   const { colors } = useTheme();
   const router = useRouter();
   const { message, show } = useSnackbar();
@@ -113,7 +128,12 @@ export default function AddTransactionScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollRef}
+          onContentSizeChange={onContentSizeChange}
+          contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.typeRow}>
             <TypeButton
               label="Receita"
@@ -199,7 +219,7 @@ export default function AddTransactionScreen() {
 
           <FieldLabel>Data</FieldLabel>
           <View style={styles.field}>
-            <DateField value={date} onChange={setDate} />
+            <DateField value={date} onChange={setDate} onOpen={revealPicker} />
           </View>
 
           <Pressable

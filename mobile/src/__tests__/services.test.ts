@@ -188,3 +188,19 @@ describe('indicadores do Banco Central: novas tentativas e cópia salva (RF-008)
     expect(data.staleSince).toBeNull();
   });
 });
+
+describe('cadastro de meta (RNE-007)', () => {
+  const { addGoal } = require('@/services/goalService');
+
+  it('recusa prazo que não é futuro antes de chamar o banco', async () => {
+    await expect(
+      addGoal({ title: 'Viagem', targetValue: 1000, deadline: new Date(2020, 0, 1) }),
+    ).rejects.toThrow('O prazo deve ser uma data futura');
+  });
+
+  it('recusa valor-alvo zero', async () => {
+    await expect(
+      addGoal({ title: 'Viagem', targetValue: 0, deadline: new Date(2100, 0, 1) }),
+    ).rejects.toThrow('O valor-alvo deve ser maior que zero');
+  });
+});

@@ -157,3 +157,22 @@ describe('variação do mês (Protótipo 2)', () => {
     expect(variation.percent).toBeNull();
   });
 });
+
+describe('prazo da meta (RNE-007)', () => {
+  const { isFutureDeadline, firstValidDeadline } = require('@/models');
+  const now = new Date(2026, 11, 14, 15, 30);
+
+  it('aceita a partir de amanhã, em qualquer horário', () => {
+    expect(isFutureDeadline(new Date(2026, 11, 15, 0, 0), now)).toBe(true);
+    expect(isFutureDeadline(new Date(2027, 5, 1), now)).toBe(true);
+  });
+
+  it('recusa hoje e datas passadas', () => {
+    expect(isFutureDeadline(new Date(2026, 11, 14, 23, 59), now)).toBe(false);
+    expect(isFutureDeadline(new Date(2026, 0, 1), now)).toBe(false);
+  });
+
+  it('o primeiro prazo aceito é a meia-noite de amanhã', () => {
+    expect(firstValidDeadline(now)).toEqual(new Date(2026, 11, 15));
+  });
+});
