@@ -90,3 +90,101 @@ describe('relatório em PDF (RF-012)', () => {
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 });
+
+describe('indicadores do Banco Central: novas tentativas e cópia salva (RF-008)', () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  const sample = [
+    { data: '01/01/2026', valor: '1.0' },
+    { data: '01/02/2026', valor: '0.9' },
+  ];
+  const ok = () => ({ ok: true, status: 200, json: async () => sample }) as unknown as Response;
+  const fail = (status: number) => ({ ok: false, status, json: async () => ({}) }) as unknown as Response;
+
+  // Cada teste carrega o módulo de novo, para começar com o cache em memória vazio.
+  const loadService = (): typeof import('@/services/benchmarkService') => {
+    let mod: any;
+    jest.isolateModules(() => {
+      mod = require('@/services/benchmarkService');
+    });
+    return mod;
+  };
+
+  const run = async <T,>(promise: Promise<T>): Promise<T> => {
+    const settled = promise.then(
+      (value) => ({ value }),
+      (error) => ({ error }),
+    );
+    await jest.runAllTimersAsync();
+    const result: any = await settled;
+    if ('error' in result) throw result.error;
+    return result.value;
+  };
+
+  let fetchMock: jest.Mock;
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    await AsyncStorage.clear();
+    fetchMock = jest.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('tenta de novo depois de um 503 e salva a série no aparelho', async () => {
+    fetchMock.mockResolvedValueOnce(fail(503)).mockResolvedValue(ok());
+
+    const data = await run(loadService().getBenchmarks());
+
+    expect(data.staleSince).toBeNull();
+    expect(data.series.cdi).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3); // CDI falhou uma vez
+    expect(await AsyncStorage.getItem('benchmark:cdi')).not.toBeNull();
+  });
+
+  it('não repete a consulta em erro que não é passageiro', async () => {
+    fetchMock.mockResolvedValue(fail(404));
+
+    await expect(run(loadService().getBenchmarks())).rejects.toThrow('Banco Central respondeu 404');
+    expect(fetchMock).toHaveBeenCalledTimes(2); // uma por indicador
+  });
+
+  it('usa a cópia salva, marcada como desatualizada, quando o Banco Central não responde', async () => {
+    const savedAt = new Date(2026, 11, 1, 9, 30).getTime();
+    const entry = JSON.stringify({
+      at: savedAt,
+      rates: [{ month: new Date(2026, 0, 1).toISOString(), percent: 1 }],
+    });
+    await AsyncStorage.setItem('benchmark:cdi', entry);
+    await AsyncStorage.setItem('benchmark:ipca', entry);
+    fetchMock.mockResolvedValue(fail(503));
+
+    const data = await run(loadService().getBenchmarks());
+
+    expect(fetchMock).toHaveBeenCalledTimes(6); // 3 tentativas por indicador
+    expect(data.staleSince).toEqual(new Date(savedAt));
+    expect(data.series.ipca[0]).toEqual({ month: new Date(2026, 0, 1), percent: 1 });
+  });
+
+  it('mostra o erro quando falha e não há cópia salva', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+
+    await expect(run(loadService().getBenchmarks())).rejects.toThrow('Network request failed');
+  });
+
+  it('dentro do prazo do cache, usa a cópia salva sem consultar a API', async () => {
+    const entry = JSON.stringify({
+      at: Date.now(),
+      rates: [{ month: new Date(2026, 0, 1).toISOString(), percent: 1 }],
+    });
+    await AsyncStorage.setItem('benchmark:cdi', entry);
+    await AsyncStorage.setItem('benchmark:ipca', entry);
+
+    const data = await run(loadService().getBenchmarks());
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(data.staleSince).toBeNull();
+  });
+});

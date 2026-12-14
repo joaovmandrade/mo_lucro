@@ -29,6 +29,10 @@ type Row = {
 
 const fmtPct = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2).replace('.', ',')}%`;
 
+function timeShort(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 function monthYear(date: Date | null): string {
   if (!date) return '—';
   return `${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
@@ -50,6 +54,7 @@ export default function ComparisonScreen() {
   const { colors } = useTheme();
   const [rows, setRows] = useState<Row[]>([]);
   const [benchmarks, setBenchmarks] = useState<BenchmarkSeries | null>(null);
+  const [staleSince, setStaleSince] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,12 +74,13 @@ export default function ComparisonScreen() {
           .map((p) => [p.asset, p.category]),
       );
 
-      const [quotes, series] = await Promise.all([
+      const [quotes, indicators] = await Promise.all([
         marketDataService.getQuotes(quotable),
         benchmarkService.getBenchmarks(),
       ]);
 
-      setBenchmarks(series);
+      setBenchmarks(indicators.series);
+      setStaleSince(indicators.staleSince);
       setRows(
         positions.map((position) => {
           const quote = quotes[position.asset] ?? null;
@@ -133,6 +139,19 @@ export default function ComparisonScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
+          {staleSince ? (
+            <View style={styles.staleNotice}>
+              <MaterialIcons name="history" size={16} color={colors.warning} />
+              <Text style={styles.staleText}>
+                O Banco Central não respondeu agora. Mostrando os indicadores salvos em{' '}
+                {dateShort(staleSince)} às {timeShort(staleSince)}.
+              </Text>
+              <Pressable onPress={load} hitSlop={8} accessibilityRole="button">
+                <Text style={[styles.staleRetry, { color: colors.primary }]}>Atualizar</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {benchmarks && portfolioReturn !== null && portfolioSince ? (
             <ComparisonCard
               title="Sua carteira"
@@ -348,6 +367,20 @@ const useStyles = makeStyles((colors) => ({
 
   verdictRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   verdictText: { flex: 1, color: colors.textSecondary, fontSize: 12 },
+
+  staleNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    padding: spacing.md,
+    backgroundColor: alpha(colors.warning, 0.12),
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: alpha(colors.warning, 0.35),
+  },
+  staleText: { flex: 1, color: colors.textSecondary, fontSize: 12, lineHeight: 16 },
+  staleRetry: { fontSize: 12, fontWeight: '600' },
 
   footnote: { marginTop: 12, color: colors.textMuted, fontSize: 11, lineHeight: 16 },
 }));
